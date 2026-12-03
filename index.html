@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172b46">
+  <title>Gestão de Alunos | Univassouras</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <section id="login-screen" class="login-screen">
+    <form id="login-form" class="login-card">
+      <div class="brand-mark">U</div>
+      <p class="eyebrow">UNIVASSOURAS</p>
+      <h1>Gestão de Alunos</h1>
+      <p class="muted">Entre com seu e-mail institucional ou autorizado.</p>
+      <label>E-mail<input id="login-email" type="email" autocomplete="username" required placeholder="nome@instituicao.edu.br"></label>
+      <label>Senha<input id="login-password" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
+      <button class="primary full" type="submit">Entrar</button>
+      <p id="login-message" class="form-message" aria-live="polite"></p>
+      <small>O acesso depende da configuração do projeto Supabase.</small>
+    </form>
+  </section>
+
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark small">U</div>
+        <div><strong>UNIVASSOURAS</strong><span>Gestão acadêmica</span></div>
+      </div>
+      <nav>
+        <button class="nav-link active" data-view="dashboard">▦ <span>Visão geral</span></button>
+        <button class="nav-link" data-view="students">♙ <span>Alunos</span></button>
+        <button class="nav-link" data-view="courses">▤ <span>Cursos</span></button>
+        <button class="nav-link" data-view="imports">⇧ <span>Importar Excel</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="online-dot"></span><span>Banco online</span>
+        <button id="logout-button" class="logout">Sair da conta</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">PAINEL ADMINISTRATIVO</p>
+          <h2 id="page-title">Visão geral</h2>
+        </div>
+        <div class="top-actions">
+          <span id="user-email" class="user-email"></span>
+          <span class="period-pill">2026.1</span>
+        </div>
+      </header>
+
+      <section id="view-dashboard" class="view">
+        <div class="welcome-row">
+          <div><h3>Acompanhamento de matrículas</h3><p class="muted">Resumo da base de alunos cadastrada no sistema.</p></div>
+          <button class="primary" id="dashboard-import">Importar planilha</button>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span>Total de alunos</span><strong id="stat-total">—</strong><small>Registros na base</small></article>
+          <article class="stat-card"><span>Cursos cadastrados</span><strong id="stat-courses">—</strong><small>Cursos com alunos</small></article>
+          <article class="stat-card"><span>Presentes</span><strong id="stat-present">—</strong><small>Comparecimento marcado</small></article>
+          <article class="stat-card"><span>Pendentes</span><strong id="stat-pending">—</strong><small>Sem presença registrada</small></article>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Alunos por curso</h3><p class="muted">Distribuição da base atual</p></div><button class="text-button" data-go="courses">Ver cursos →</button></div>
+          <div id="course-bars" class="course-bars"><p class="muted">Carregando dados...</p></div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Cadastros recentes</h3><p class="muted">Últimos alunos atualizados</p></div><button class="text-button" data-go="students">Ver todos →</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Inscrição</th><th>Curso</th><th>Situação</th></tr></thead><tbody id="recent-table"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="view-students" class="view hidden">
+        <div class="section-toolbar">
+          <div><h3>Alunos cadastrados</h3><p class="muted">Consulte, filtre e atualize os registros.</p></div>
+          <button id="new-student" class="primary">＋ Novo aluno</button>
+        </div>
+        <div class="filters panel compact">
+          <input id="student-search" type="search" placeholder="Buscar por nome, inscrição, RA ou e-mail">
+          <select id="course-filter"><option value="">Todos os cursos</option></select>
+          <select id="status-filter"><option value="">Todas as situações</option><option>Apto</option><option>Matriculado</option><option>Pendente</option><option>Não apto</option></select>
+          <select id="presence-filter"><option value="">Presença: todas</option><option value="true">Presente</option><option value="false">Não marcado</option></select>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-wrap"><table><thead><tr><th>Nome</th><th>Inscrição / RA</th><th>Curso</th><th>Situação</th><th>Presença</th><th></th></tr></thead><tbody id="students-table"></tbody></table></div>
+          <div class="table-footer"><span id="results-count">0 registros</span><div><button id="prev-page" class="secondary">Anterior</button><span id="page-indicator">1</span><button id="next-page" class="secondary">Próxima</button></div></div>
+        </div>
+      </section>
+
+      <section id="view-courses" class="view hidden">
+        <div class="section-toolbar"><div><h3>Cursos</h3><p class="muted">Selecione um curso para consultar seus alunos.</p></div></div>
+        <div id="courses-grid" class="courses-grid"></div>
+      </section>
+
+      <section id="view-imports" class="view hidden">
+        <div class="section-toolbar"><div><h3>Importação de planilha</h3><p class="muted">Importe a aba BASE do arquivo Matriculados 2026.1.xlsx.</p></div></div>
+        <div class="panel import-panel">
+          <div class="upload-icon">⇧</div>
+          <h3>Importar arquivo Excel</h3>
+          <p class="muted">O sistema reconhece as colunas N° Inscrição, Nome, Universidade, Curso, Situação, Telefone e E-mail.</p>
+          <label class="file-picker">Selecionar arquivo .xlsx<input id="xlsx-file" type="file" accept=".xlsx,.xls"></label>
+          <div id="import-preview" class="import-preview hidden"></div>
+          <div class="import-actions"><label class="check-line"><input id="update-existing" type="checkbox" checked> Atualizar registros existentes pela inscrição</label><button id="run-import" class="primary" disabled>Importar para o banco</button></div>
+          <p id="import-message" class="form-message"></p>
+        </div>
+        <div class="panel note-panel"><strong>Importante</strong><p>A importação não apaga registros existentes. Com a opção de atualização ativada, registros com a mesma inscrição serão atualizados; os demais serão inseridos.</p></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="student-dialog" class="student-dialog">
+    <form id="student-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">CADASTRO</p><h2 id="dialog-title">Novo aluno</h2></div><button type="button" id="close-dialog" class="icon-button">×</button></div>
+      <input type="hidden" id="student-id">
+      <div class="form-grid">
+        <label class="span-2">Nome completo<input id="f-name" required></label>
+        <label>Nº de inscrição<input id="f-enrollment"></label>
+        <label>RA<input id="f-ra"></label>
+        <label>Curso<select id="f-course" required></select></label>
+        <label>Situação<select id="f-status"><option>Apto</option><option>Matriculado</option><option>Pendente</option><option>Não apto</option></select></label>
+        <label>Telefone<input id="f-phone"></label>
+        <label>E-mail<input id="f-email" type="email"></label>
+        <label>Curso de origem<input id="f-origin"></label>
+        <label>Sexo<input id="f-sex"></label>
+        <label>Data de nascimento<input id="f-birth" type="date"></label>
+        <label>PCD<select id="f-pcd"><option value="">Não informado</option><option value="true">Sim</option><option value="false">Não</option></select></label>
+        <label>Comparecimento<select id="f-present"><option value="">Não marcado</option><option value="true">Presente</option><option value="false">Ausente</option></select></label>
+      </div>
+      <div class="dialog-actions"><button type="button" id="delete-student" class="danger hidden">Excluir</button><span></span><button type="button" id="cancel-dialog" class="secondary">Cancelar</button><button type="submit" class="primary">Salvar cadastro</button></div>
+      <p id="student-form-message" class="form-message"></p>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
