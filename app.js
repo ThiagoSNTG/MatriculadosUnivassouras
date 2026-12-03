@@ -1,8 +1,10 @@
 /* Gestão de Alunos - Univassouras
-   Requer Supabase URL + anon/public key em config.js e execução via servidor HTTPS. */
+   Requer supabaseClient URL + anon/public key em config.js e execução via servidor HTTPS. */
 const cfg = window.APP_CONFIG || {};
 const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("COLE_AQUI");
-const supabase = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+const supabaseClient = configured && window.supabase
+  ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
+  : null;
 const $ = id => document.getElementById(id);
 let allStudents = [], allCourses = [], filtered = [], currentPage = 1, pageSize = 25, importRows = [];
 
@@ -11,11 +13,11 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function statusClass(s){return /matricul/i.test(s)?"green":/pend/i.test(s)?"amber":/apto/i.test(s)?"green":""}
 function showLogin(message=""){ $("login-screen").classList.remove("hidden");$("app").classList.add("hidden");$("login-message").textContent=message}
 function showApp(email){$("login-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-email").textContent=email||""}
-async function currentSession(){if(!supabase)return showLogin("Configure a chave anon/public do Supabase em config.js para ativar o acesso.");const {data:{session}}=await supabase.auth.getSession();if(session){showApp(session.user.email);await loadData()}else showLogin()}
-async function login(e){e.preventDefault();if(!supabase)return showLogin("Supabase ainda não configurado. Consulte o README.");$("login-message").textContent="";const {error}=await supabase.auth.signInWithPassword({email:$("login-email").value,password:$("login-password").value});if(error){$("login-message").textContent=error.message;return}const {data:{user}}=await supabase.auth.getUser();showApp(user.email);await loadData()}
-async function logout(){if(supabase)await supabase.auth.signOut();showLogin()}
+async function currentSession(){if(!supabaseClient)return showLogin("Configure a chave anon/public do supabaseClient em config.js para ativar o acesso.");const {data:{session}}=await supabaseClient.auth.getSession();if(session){showApp(session.user.email);await loadData()}else showLogin()}
+async function login(e){e.preventDefault();if(!supabaseClient)return showLogin("supabaseClient ainda não configurado. Consulte o README.");$("login-message").textContent="";const {error}=await supabaseClient.auth.signInWithPassword({email:$("login-email").value,password:$("login-password").value});if(error){$("login-message").textContent=error.message;return}const {data:{user}}=await supabaseClient.auth.getUser();showApp(user.email);await loadData()}
+async function logout(){if(supabaseClient)await supabaseClient.auth.signOut();showLogin()}
 async function loadData(){
-  const [cr,st]=await Promise.all([supabase.from("student_courses").select("*").order("name"),supabase.from("student_records").select("*,student_courses(name)").order("name")]);
+  const [cr,st]=await Promise.all([supabaseClient.from("student_courses").select("*").order("name"),supabaseClient.from("student_records").select("*,student_courses(name)").order("name")]);
   if(cr.error||st.error){toast("Erro ao carregar dados: "+(cr.error||st.error).message);return}
   allCourses=cr.data||[];allStudents=(st.data||[]).map(s=>({...s,course_name:s.student_courses?.name||""}));
   renderDashboard();populateCourseFilters();renderStudents();renderCourses();
@@ -61,12 +63,12 @@ async function saveStudent(e){
   e.preventDefault();const id=$("student-id").value;
   const record={name:$("f-name").value.trim(),enrollment_number:$("f-enrollment").value.trim()||null,ra:$("f-ra").value.trim()||null,course_id:$("f-course").value,status:$("f-status").value,phone:$("f-phone").value.trim()||null,email:$("f-email").value.trim()||null,course_origin:$("f-origin").value.trim()||null,sex:$("f-sex").value.trim()||null,birth_date:$("f-birth").value||null,pcd:$("f-pcd").value===""?null:$("f-pcd").value==="true",present:$("f-present").value===""?null:$("f-present").value==="true"};
   if(!record.course_id){$("student-form-message").textContent="Selecione um curso.";return}
-  const query=id?supabase.from("student_records").update(record).eq("id",id):supabase.from("student_records").insert(record);
+  const query=id?supabaseClient.from("student_records").update(record).eq("id",id):supabaseClient.from("student_records").insert(record);
   const {error}=await query;if(error){$("student-form-message").textContent=error.message;return}
   $("student-dialog").close();toast("Cadastro salvo.");await loadData();
 }
-async function deleteStudent(){const id=$("student-id").value;if(!id||!confirm("Excluir este cadastro?"))return;const {error}=await supabase.from("student_records").delete().eq("id",id);if(error){$("student-form-message").textContent=error.message;return}$("student-dialog").close();toast("Cadastro excluído.");await loadData()}
-async function togglePresence(id){const s=allStudents.find(x=>x.id===id);const {error}=await supabase.from("student_records").update({present:s.present!==true}).eq("id",id);if(error){toast(error.message);return}await loadData()}
+async function deleteStudent(){const id=$("student-id").value;if(!id||!confirm("Excluir este cadastro?"))return;const {error}=await supabaseClient.from("student_records").delete().eq("id",id);if(error){$("student-form-message").textContent=error.message;return}$("student-dialog").close();toast("Cadastro excluído.");await loadData()}
+async function togglePresence(id){const s=allStudents.find(x=>x.id===id);const {error}=await supabaseClient.from("student_records").update({present:s.present!==true}).eq("id",id);if(error){toast(error.message);return}await loadData()}
 function normalizeHeader(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")}
 function pick(row,keys){for(const k of keys){const found=Object.keys(row).find(x=>normalizeHeader(x)===normalizeHeader(k));if(found)return row[found]}return null}
 function parseWorkbook(file){
@@ -83,10 +85,10 @@ async function runImport(){
   if(!importRows.length)return;$("run-import").disabled=true;$("import-message").textContent="Preparando importação...";
   const courseMap=new Map(allCourses.map(c=>[normalizeHeader(c.name),c.id]));
   const unique=[...new Set(importRows.map(r=>r.course))];
-  for(const name of unique){if(!courseMap.has(normalizeHeader(name))){const {data,error}=await supabase.from("student_courses").insert({name}).select().single();if(error){$("import-message").textContent=error.message;$("run-import").disabled=false;return}courseMap.set(normalizeHeader(name),data.id)}}
+  for(const name of unique){if(!courseMap.has(normalizeHeader(name))){const {data,error}=await supabaseClient.from("student_courses").insert({name}).select().single();if(error){$("import-message").textContent=error.message;$("run-import").disabled=false;return}courseMap.set(normalizeHeader(name),data.id)}}
   const payload=importRows.map(r=>({enrollment_number:r.enrollment_number||null,name:r.name,university:r.university||null,course_id:courseMap.get(normalizeHeader(r.course)),status:r.status||"Apto",phone:r.phone||null,email:r.email||null}));
   const upsert=$("update-existing").checked;
-  const query=upsert?supabase.from("student_records").upsert(payload,{onConflict:"enrollment_number"}):supabase.from("student_records").insert(payload);
+  const query=upsert?supabaseClient.from("student_records").upsert(payload,{onConflict:"enrollment_number"}):supabaseClient.from("student_records").insert(payload);
   const {error}=await query;if(error){$("import-message").textContent="Erro na importação: "+error.message;$("run-import").disabled=false;return}
   $("import-message").textContent=`Importação concluída: ${payload.length} registros enviados.`;importRows=[];$("xlsx-file").value="";$("import-preview").classList.add("hidden");await loadData();toast("Planilha importada.");
 }
